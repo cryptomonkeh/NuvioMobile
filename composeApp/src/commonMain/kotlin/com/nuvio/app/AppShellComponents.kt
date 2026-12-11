@@ -76,6 +76,7 @@ internal data class AppTabActions(
     val onConnectCloudClick: (() -> Unit)? = null,
     val onDownloadsClick: () -> Unit = {},
     val onCalendarClick: () -> Unit = {},
+    val onLiveTvPlay: (com.nuvio.app.features.player.PlayerLaunch) -> Unit = {},
     val onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
     val onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
     val onSwitchProfile: (() -> Unit)? = null,
@@ -158,6 +159,10 @@ internal fun AppTabHost(
                     onCalendarClick = actions.onCalendarClick,
                     disintegrationRequest = state.libraryDisintegrationRequest,
                 )
+            }
+
+            AppScreenTab.Live -> {
+                com.nuvio.app.features.livetv.LiveTvEntry.screen?.invoke(Modifier.fillMaxSize(), actions.onLiveTvPlay)
             }
 
             AppScreenTab.Settings -> {

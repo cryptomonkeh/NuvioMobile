@@ -26,6 +26,15 @@ import io.ktor.client.engine.okhttp.OkHttp
  */
 class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
+    override fun onCreate() {
+        super.onCreate()
+        // Live TV (IPTV guide + sports): private files, masked logs; adds the Live TV tab.
+        com.nuvio.app.features.livetv.LiveTvPlatform.init(this)
+        com.nuvio.app.features.livetv.LiveTvEntry.screen = { modifier, onPlay ->
+            com.nuvio.app.features.livetv.LiveTvPhoneScreen(modifier = modifier, onPlay = onPlay)
+        }
+    }
+
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         return ImageLoader.Builder(context)
             .crossfade(true)

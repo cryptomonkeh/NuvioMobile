@@ -444,6 +444,7 @@ internal fun MainAppContent(
                 searchScrollToTopRequests.tryEmit(Unit)
             }
             AppScreenTab.Library -> libraryScrollToTopRequests.tryEmit(Unit)
+            AppScreenTab.Live -> Unit
             AppScreenTab.Settings -> settingsRootActionRequests.tryEmit(Unit)
         }
     }
@@ -1477,6 +1478,14 @@ internal fun MainAppContent(
                                 },
                                 onDownloadsClick = { navController.navigate(DownloadsRoute(downloadsTitle)) },
                                 onCalendarClick = { navController.navigate(CalendarRoute(calendarTitle)) },
+                                onLiveTvPlay = { liveLaunch ->
+                                    if (playerSettingsUiState.externalPlayerEnabled) {
+                                        coroutineScope.launch { openExternalPlayback(liveLaunch) }
+                                    } else {
+                                        val launchId = PlayerLaunchStore.put(liveLaunch)
+                                        navController.navigate(PlayerRoute(launchId = launchId, title = liveLaunch.title))
+                                    }
+                                },
                                 onContinueWatchingClick = onContinueWatchingClick,
                                 onContinueWatchingLongPress = onContinueWatchingLongPress,
                                 onSwitchProfile = onSwitchProfile,
