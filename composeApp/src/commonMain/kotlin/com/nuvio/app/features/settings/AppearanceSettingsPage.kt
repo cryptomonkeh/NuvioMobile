@@ -114,6 +114,16 @@ internal fun LazyListScope.appearanceSettingsContent(
                     isTablet = isTablet,
                     onClick = { showLanguageSheet = true },
                 )
+                if (FullScreenSetting.supported) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Full screen",
+                        description = "Hide the title bar and taskbar. F11 does the same.",
+                        checked = FullScreenSetting.enabled,
+                        isTablet = isTablet,
+                        onCheckedChange = FullScreenSetting::set,
+                    )
+                }
             }
         }
 
