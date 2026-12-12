@@ -495,7 +495,18 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_11)
         }
     }
-    
+
+    // Windows desktop build of the phone app (see DESKTOP_TV_PORT.md).
+    jvm("desktop") {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+            freeCompilerArgs.addAll(
+                "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+                "-opt-in=androidx.compose.ui.ExperimentalComposeUiApi",
+            )
+        }
+    }
+
     val iosTargets = listOf(
         iosArm64(),
         iosSimulatorArm64()
@@ -624,6 +635,20 @@ kotlin {
                 }
             }
         }
+        val desktopMain by getting {
+            // The "full" distribution's shared sources (Live TV, plugins, trailers) are part of the phone app.
+            kotlin.srcDir(fullCommonSourceDir)
+            dependencies {
+                implementation(compose.desktop.currentOs)
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.kotlinx.coroutines.get()}")
+                implementation("io.ktor:ktor-client-cio:${libs.versions.ktor.get()}")
+                implementation("com.squareup.okhttp3:okhttp:4.12.0")
+                implementation("com.google.re2j:re2j:1.8")
+                implementation("com.google.code.gson:gson:2.11.0")
+                implementation(libs.quickjs.kt)
+                implementation(libs.ksoup)
+            }
+        }
         val androidHostTest by getting {
             dependencies {
                 implementation("io.mockk:mockk:1.13.12")
@@ -716,5 +741,30 @@ composeCompiler {
     if (providers.gradleProperty("composeCompilerReports").orNull == "true") {
         metricsDestination = layout.buildDirectory.dir("compose_metrics")
         reportsDestination = layout.buildDirectory.dir("compose_reports")
+    }
+}
+
+// Windows desktop build. Package with:  gradlew :composeApp:packageMsi
+compose.desktop {
+    application {
+        mainClass = "com.nuvio.app.MainKt"
+        nativeDistributions {
+            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
+            packageName = "NuvioPlusIPTV"
+            // jpackage needs MAJOR.MINOR.BUILD with MAJOR > 0.
+            packageVersion = releaseAppVersionName.split('.').take(3).let { parts ->
+                val nums = parts.map { p -> p.filter(Char::isDigit).ifEmpty { "0" } }.toMutableList()
+                while (nums.size < 3) nums.add("0")
+                if (nums[0] == "0") nums[0] = "1"
+                nums.joinToString(".")
+            }
+            vendor = "Self-built"
+            description = "Nuvio + IPTV (desktop build of the phone app)"
+            modules("java.net.http", "jdk.httpserver", "jdk.management")
+            windows {
+                menuGroup = "NuvioPlusIPTV"
+                upgradeUuid = "6f0c7d6e-2b71-4f0a-9d56-1f4a0c4b8a21"
+            }
+        }
     }
 }
