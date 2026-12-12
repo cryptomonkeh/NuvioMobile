@@ -184,6 +184,27 @@ internal object DesktopStorage {
         storeNames.forEach { name -> store(name).deleteAll() }
     }
 
+    /**
+     * Builds up to 1.1.2 kept their data in NuvioHTPC. Copies it across once, without caches and logs, and
+     * leaves the original alone. Copies to a temporary folder first, so a half copy is never used.
+     */
+    private fun copyFromSharedFolder(source: Path, destination: Path) {
+        if (!Files.isDirectory(source)) return
+        val skip = setOf("image_cache", "image_cache_animated", "logs", "shader-cache")
+        val partial = destination.resolveSibling("${destination.fileName}.partial")
+        runCatching {
+            source.toFile().walkTopDown()
+                .onEnter { it.name !in skip }
+                .filter { it.isFile }
+                .forEach { file ->
+                    val target = partial.resolve(source.relativize(file.toPath()))
+                    Files.createDirectories(target.parent)
+                    Files.copy(file.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            Files.move(partial, destination)
+        }.onFailure { println("Could not copy earlier data: $it") }
+    }
+
     private fun resolveAppDataDir(): Path {
         // Tests point this at a throwaway directory so they never touch the real install.
         System.getProperty("nuvio.desktop.dataDir")?.takeIf(String::isNotBlank)?.let { override ->
@@ -211,7 +232,9 @@ internal object DesktopStorage {
             ?.takeIf { it.isNotBlank() }
             ?.let(Paths::get)
             ?: userHome.resolve("AppData/Local")
-        val destination = localAppData.resolve("NuvioHTPC")
+        // Its own folder: NuvioHTPC belongs to the HTPC apps, and the install folder is NuvioPlusIPTV.
+        val destination = localAppData.resolve("NuvioPlusIPTVData")
+        if (!Files.exists(destination)) copyFromSharedFolder(localAppData.resolve("NuvioHTPC"), destination)
         // No import from the old `Nuvio` folders any more (dropped 2026-11-13). They are also the
         // official Nuvio Desktop's, and copying them across handed new users upstream's settings,
         // marked their account folder as seeded so the setup wizard never showed, and made the
@@ -432,7 +455,7 @@ internal object DesktopStorage {
     private fun appDataInstallDir(): Path {
         val localAppData = System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let(Paths::get)
             ?: Paths.get(System.getProperty("user.home").orEmpty(), "AppData", "Local")
-        return localAppData.resolve("NuvioHTPC")
+        return localAppData.resolve("NuvioPlusIPTVData")
     }
 
     /** The folder holding Nuvio.exe; null in a dev run, which has no install to be portable in. */

@@ -758,7 +758,7 @@ tasks.configureEach {
     if (name == "prepareAppResources") dependsOn(syncDesktopLibmpv)
 }
 
-val desktopRevision = 3
+val desktopRevision = 4
 
 // Our copy of jpackage's installer template (see the note at its top).
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {

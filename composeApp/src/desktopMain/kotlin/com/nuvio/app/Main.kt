@@ -22,7 +22,11 @@ import org.jetbrains.compose.resources.painterResource
 
 /** Windows entry point: opens the phone app's own App(), so the layout is the phone layout. */
 fun main() = application {
-    val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+    // A saved "full screen" has to be there when the window is created: switching later at start is ignored.
+    val windowState = rememberWindowState(
+        placement = if (DesktopWindowMode.fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating,
+        size = DpSize(1280.dp, 800.dp),
+    )
     var windowedPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
     LaunchedEffect(DesktopWindowMode.fullscreen) {
         if (DesktopWindowMode.fullscreen) {
