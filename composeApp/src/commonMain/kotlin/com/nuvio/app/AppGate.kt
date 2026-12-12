@@ -42,8 +42,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.auth.AuthScreen
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.profiles.AvatarRepository
-import com.nuvio.app.features.profiles.RememberedStartup
-import com.nuvio.app.features.profiles.rememberedStartup
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileEditScreen
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -153,8 +151,11 @@ internal fun AppGate(
     }
 
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
+    // True when Android restored the app after closing it in the background while the user was
+    // inside it: the saved screen comes back as Main. The profile they were using is then picked
+    // again without showing the profile picker, so they land where they left off.
+    var resumeIntoActiveProfile by remember { mutableStateOf(gateScreen == AppGateScreen.Main.name) }
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
-    var startupUnlockProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
     var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }
     var pendingProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -255,6 +256,22 @@ internal fun AppGate(
         }
     }
 
+    fun rememberedStartupProfile(profiles: List<NuvioProfile>): NuvioProfile? {
+        val currentProfileState = ProfileRepository.state.value
+        val resuming = resumeIntoActiveProfile
+        resumeIntoActiveProfile = false
+        if (
+            !(currentProfileState.rememberLastProfileEnabled || resuming) ||
+            !currentProfileState.hasEverSelectedProfile
+        ) {
+            return null
+        }
+
+        return profiles
+            .find { it.profileIndex == ProfileRepository.activeProfileId }
+            ?.takeUnless { it.pinEnabled }
+    }
+
     fun selectProfile(profile: NuvioProfile, sync: Boolean) {
         if (!renderMainContent) {
             appGateController?.beginContentReload()
@@ -287,30 +304,6 @@ internal fun AppGate(
         }
     }
 
-    fun handleRememberedStartup(profiles: List<NuvioProfile>, sync: Boolean): Boolean {
-        val state = ProfileRepository.state.value
-        when (val startup = rememberedStartup(
-            profiles, state.rememberLastProfileEnabled, state.hasEverSelectedProfile, ProfileRepository.activeProfileId,
-        )) {
-            RememberedStartup.None -> {
-                startupUnlockProfileIndex = null
-                return false
-            }
-            is RememberedStartup.Enter -> {
-                startupUnlockProfileIndex = null
-                selectProfile(startup.profile, sync)
-                gateScreen = AppGateScreen.Main.name
-                autoSkipProfileSelection = false
-            }
-            is RememberedStartup.Unlock -> {
-                startupUnlockProfileIndex = startup.profile.profileIndex
-                autoSkipProfileSelection = true
-                gateScreen = AppGateScreen.ProfileSelection.name
-            }
-        }
-        return true
-    }
-
     fun enterProfileGate(profiles: List<NuvioProfile>, syncOnEnter: Boolean) {
         profileSelectionLoading = false
         if (profiles.isEmpty()) {
@@ -319,7 +312,12 @@ internal fun AppGate(
             return
         }
 
-        if (handleRememberedStartup(profiles, syncOnEnter)) return
+        rememberedStartupProfile(profiles)?.let { profile ->
+            selectProfile(profile, sync = syncOnEnter)
+            gateScreen = AppGateScreen.Main.name
+            autoSkipProfileSelection = false
+            return
+        }
 
         autoSkipProfileSelection = true
         if (profiles.size == 1) {
@@ -347,6 +345,15 @@ internal fun AppGate(
                     networkStatusUiState.condition != NetworkCondition.Online ||
                         gateScreen != AppGateScreen.Auth.name
                 )
+
+        // Already in the app with a profile: a passing Loading/Unauthenticated moment (the session
+        // refreshing when the app comes back to the foreground) must not send the user back to
+        // the profile picker. Only a confirmed sign-out leaves the main screen.
+        val alreadyInApp =
+            gateScreen == AppGateScreen.Main.name &&
+                ProfileRepository.state.value.activeProfile != null
+        if (alreadyInApp && authState is AuthState.Loading) return@LaunchedEffect
+        if (alreadyInApp && authState is AuthState.Unauthenticated && allowCachedProfileAccess) return@LaunchedEffect
 
         when (authState) {
             is AuthState.Loading -> {
@@ -394,7 +401,12 @@ internal fun AppGate(
             autoSkipProfileSelection &&
             gateScreen == AppGateScreen.ProfileSelection.name
         ) {
-            if (handleRememberedStartup(profileState.profiles, sync = true)) return@LaunchedEffect
+            rememberedStartupProfile(profileState.profiles)?.let { profile ->
+                selectProfile(profile, sync = true)
+                gateScreen = AppGateScreen.Main.name
+                autoSkipProfileSelection = false
+                return@LaunchedEffect
+            }
 
             if (profileState.profiles.size != 1) return@LaunchedEffect
 
@@ -566,7 +578,6 @@ internal fun AppGate(
                         ) {
                             profileSelectionLoading = true
                             skipProfileSelectionEnterAnimation = false
-                            startupUnlockProfileIndex = null
                             startProfileSelection(profile.profileIndex)
                         }
                     },
@@ -580,7 +591,6 @@ internal fun AppGate(
                         skipProfileSelectionEnterAnimation = false
                         gateScreen = AppGateScreen.ProfileEdit.name
                     },
-                    startupUnlockProfileIndex = startupUnlockProfileIndex,
                     interactionEnabled = !profileSelectionLoading,
                     onBack = onBack,
                     activeProfileIndex = if (autoSkipProfileSelection) null else profileState.activeProfile?.profileIndex,
