@@ -645,6 +645,7 @@ kotlin {
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
                 implementation("com.google.re2j:re2j:1.8")
                 implementation("com.google.code.gson:gson:2.11.0")
+                implementation("net.java.dev.jna:jna:5.14.0")
                 implementation(libs.quickjs.kt)
                 implementation(libs.ksoup)
             }
@@ -745,12 +746,25 @@ composeCompiler {
 }
 
 // Windows desktop build. Package with:  gradlew :composeApp:packageMsi
+// libmpv (the video engine) is not in git: point -Pnuvio.windows.libmpv.runtimeDir at a folder holding
+// libmpv-2.dll and its DLLs, and they are bundled into the installer's resources.
+val desktopResourcesDir = layout.buildDirectory.dir("desktop-resources")
+val libmpvRuntimeDir = providers.gradleProperty("nuvio.windows.libmpv.runtimeDir").orNull
+val syncDesktopLibmpv = tasks.register<Sync>("syncDesktopLibmpv") {
+    libmpvRuntimeDir?.let { from(it) { include("*.dll"); into("windows-x64") } }
+    into(desktopResourcesDir)
+}
+tasks.configureEach {
+    if (name == "prepareAppResources") dependsOn(syncDesktopLibmpv)
+}
+
 compose.desktop {
     application {
         mainClass = "com.nuvio.app.MainKt"
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
             packageName = "NuvioPlusIPTV"
+            appResourcesRootDir.set(desktopResourcesDir)
             // jpackage needs MAJOR.MINOR.BUILD with MAJOR > 0.
             packageVersion = releaseAppVersionName.split('.').take(3).let { parts ->
                 val nums = parts.map { p -> p.filter(Char::isDigit).ifEmpty { "0" } }.toMutableList()
@@ -764,6 +778,10 @@ compose.desktop {
             windows {
                 menuGroup = "NuvioPlusIPTV"
                 upgradeUuid = "6f0c7d6e-2b71-4f0a-9d56-1f4a0c4b8a21"
+                // Installs for the current user only, so no administrator prompt.
+                perUserInstall = true
+                shortcut = true
+                menu = true
             }
         }
     }
