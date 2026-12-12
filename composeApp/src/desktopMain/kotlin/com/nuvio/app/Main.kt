@@ -19,6 +19,10 @@ import com.nuvio.app.features.settings.AppIconOption
 import com.nuvio.app.features.settings.AppIconPlatform
 import com.nuvio.app.features.settings.previewResource
 import org.jetbrains.compose.resources.painterResource
+import java.awt.Frame
+import kotlinx.coroutines.delay
+
+private const val PLACEMENT_SETTLE_MS = 200L
 
 /** Windows entry point: opens the phone app's own App(), so the layout is the phone layout. */
 fun main() = application {
@@ -28,14 +32,6 @@ fun main() = application {
         size = DpSize(1280.dp, 800.dp),
     )
     var windowedPlacement by remember { mutableStateOf(WindowPlacement.Floating) }
-    LaunchedEffect(DesktopWindowMode.fullscreen) {
-        if (DesktopWindowMode.fullscreen) {
-            if (windowState.placement != WindowPlacement.Fullscreen) windowedPlacement = windowState.placement
-            windowState.placement = WindowPlacement.Fullscreen
-        } else if (windowState.placement == WindowPlacement.Fullscreen) {
-            windowState.placement = windowedPlacement
-        }
-    }
     // The icon picked in Settings > Appearance: shown in the title bar and on the taskbar.
     val icon = AppIconOption.entries.firstOrNull { it.key == AppIconPlatform.selectedKey } ?: AppIconOption.ORIGINAL
     Window(
@@ -55,6 +51,26 @@ fun main() = application {
             leave
         },
     ) {
+        LaunchedEffect(DesktopWindowMode.fullscreen) {
+            val isFullscreen = windowState.placement == WindowPlacement.Fullscreen
+            if (DesktopWindowMode.fullscreen && !isFullscreen) {
+                val maximized = window.extendedState and Frame.MAXIMIZED_BOTH != 0
+                windowedPlacement = if (maximized) WindowPlacement.Maximized else WindowPlacement.Floating
+                if (maximized) {
+                    // Windows ignores "full screen" on a maximized window: un-maximize it first.
+                    window.extendedState = Frame.NORMAL
+                    windowState.placement = WindowPlacement.Floating
+                    delay(PLACEMENT_SETTLE_MS)
+                }
+                windowState.placement = WindowPlacement.Fullscreen
+            } else if (!DesktopWindowMode.fullscreen && isFullscreen) {
+                windowState.placement = WindowPlacement.Floating
+                if (windowedPlacement == WindowPlacement.Maximized) {
+                    delay(PLACEMENT_SETTLE_MS)
+                    windowState.placement = WindowPlacement.Maximized
+                }
+            }
+        }
         App()
     }
 }
