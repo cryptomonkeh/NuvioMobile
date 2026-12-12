@@ -1,8 +1,10 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.Dialog
+import com.nuvio.app.DesktopWindowMode
 
 @Composable
 actual fun LockPlayerToLandscape() = Unit
@@ -16,7 +18,12 @@ actual fun FullscreenPlayerDialog(onDismiss: () -> Unit, content: @Composable ()
 actual fun HidePlayerSystemBars() = Unit
 
 @Composable
-actual fun EnterImmersivePlayerMode(keepScreenAwake: Boolean) = Unit
+actual fun EnterImmersivePlayerMode(keepScreenAwake: Boolean) {
+    DisposableEffect(Unit) {
+        DesktopWindowMode.byPlayer = true
+        onDispose { DesktopWindowMode.byPlayer = false }
+    }
+}
 
 @Composable
 actual fun ManagePlayerPictureInPicture(isPlaying: Boolean, videoSize: IntSize) = Unit

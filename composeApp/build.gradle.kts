@@ -758,7 +758,7 @@ tasks.configureEach {
     if (name == "prepareAppResources") dependsOn(syncDesktopLibmpv)
 }
 
-val desktopRevision = 1
+val desktopRevision = 2
 
 // Our copy of jpackage's installer template (see the note at its top).
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
@@ -792,6 +792,7 @@ compose.desktop {
                 menuGroup = "NuvioPlusIPTV"
                 upgradeUuid = "6f0c7d6e-2b71-4f0a-9d56-1f4a0c4b8a21"
                 // Installs for the current user only, so no administrator prompt.
+                iconFile.set(project.file("desktop-installer/app.ico"))
                 perUserInstall = true
                 shortcut = true
                 menu = true
