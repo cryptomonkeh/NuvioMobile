@@ -758,6 +758,15 @@ tasks.configureEach {
     if (name == "prepareAppResources") dependsOn(syncDesktopLibmpv)
 }
 
+val desktopRevision = 1
+
+// Our copy of jpackage's installer template (see the note at its top).
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    if (targetFormat == org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi) {
+        freeArgs.addAll("--resource-dir", layout.projectDirectory.dir("desktop-installer").asFile.absolutePath)
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "com.nuvio.app.MainKt"
@@ -770,12 +779,16 @@ compose.desktop {
                 val nums = parts.map { p -> p.filter(Char::isDigit).ifEmpty { "0" } }.toMutableList()
                 while (nums.size < 3) nums.add("0")
                 if (nums[0] == "0") nums[0] = "1"
+                // Desktop-only rebuilds need a higher version so Windows upgrades the installed copy.
+                nums[2] = (nums[2].toInt() + desktopRevision).toString()
                 nums.joinToString(".")
             }
             vendor = "Self-built"
             description = "Nuvio + IPTV (desktop build of the phone app)"
             modules("java.net.http", "jdk.httpserver", "jdk.management")
             windows {
+                // Turns on the install wizard, which carries the "open now" checkbox.
+                dirChooser = true
                 menuGroup = "NuvioPlusIPTV"
                 upgradeUuid = "6f0c7d6e-2b71-4f0a-9d56-1f4a0c4b8a21"
                 // Installs for the current user only, so no administrator prompt.
