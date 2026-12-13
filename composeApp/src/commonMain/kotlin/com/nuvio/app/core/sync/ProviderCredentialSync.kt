@@ -5,6 +5,7 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.debrid.DebridProviders
+import com.nuvio.app.features.livetv.data.ProviderKeyBackup
 import com.nuvio.app.features.debrid.DebridSettings
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.mdblist.MdbListSettings
@@ -24,12 +25,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -222,6 +225,11 @@ object ProviderCredentialSync {
     ) {
         snapshot.values.forEach { credential ->
             requireCurrentScope(expectedScope)
+            applyValue(credential)
+        }
+    }
+
+    private fun applyValue(credential: ProviderCredentialValue) {
             when {
                 credential.provider.startsWith("debrid:") -> {
                     DebridSettingsRepository.setProviderApiKey(
@@ -242,7 +250,22 @@ object ProviderCredentialSync {
                     PlayerSettingsRepository.setIntroDbApiKey(credential.value)
                 }
             }
-        }
+    }
+
+    /** This device's keys, for the Google Drive backup (no Nuvio account needed). */
+    internal fun deviceKeys(): ProviderCredentialSnapshot {
+        ensureRepositoriesLoaded()
+        return currentSnapshot(ProfileRepository.activeProfileId)
+    }
+
+    internal fun deviceKeyChanges(): Flow<ProviderCredentialSnapshot> {
+        ensureRepositoriesLoaded()
+        return observeCredentialSnapshots().distinctUntilChanged()
+    }
+
+    internal fun restoreDeviceKeys(data: JsonObject) {
+        if (data.keys.none(ProviderKeyBackup::isKey)) return
+        ProviderKeyBackup.read(data, deviceKeys()).forEach(::applyValue)
     }
 
     private suspend fun handleLocalSnapshot(snapshot: ProviderCredentialSnapshot) {

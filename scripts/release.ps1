@@ -13,8 +13,10 @@ $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
 # The download page is public: nothing but signing details may be configured, or it would be built in.
+# The one exception is the Google sign-in client, which has to ship inside the app to work at all.
+$allowed = 'sdk.dir', 'GOOGLE_DRIVE_CLIENT_ID', 'GOOGLE_DRIVE_CLIENT_SECRET'
 $extra = @(Get-Content local.properties | Where-Object { $_ -match '^\s*[^#\s][^=]*=\s*\S' } |
-    ForEach-Object { $_.Split('=')[0].Trim() } | Where-Object { $_ -ne 'sdk.dir' -and $_ -notlike 'NUVIO_RELEASE_*' })
+    ForEach-Object { $_.Split('=')[0].Trim() } | Where-Object { $_ -notin $allowed -and $_ -notlike 'NUVIO_RELEASE_*' })
 $extra += @(Get-ChildItem env: | Where-Object { $_.Name -match '^(NUVIO_SUPABASE|SENTRY_|TMDB_|LIVETV_|TRAKT_|SIMKL_)' } | ForEach-Object Name)
 if ($extra) { throw "Not publishing: these settings would be built into the app: $($extra -join ', ')" }
 

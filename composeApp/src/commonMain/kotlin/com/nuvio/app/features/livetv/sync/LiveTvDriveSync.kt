@@ -11,6 +11,10 @@ import com.nuvio.app.features.livetv.data.MobileSetupSettings
 import com.nuvio.app.features.livetv.data.UsenetBackupCompatibility
 import com.nuvio.app.features.livetv.data.asString
 import com.nuvio.app.features.livetv.data.exportForSync
+import com.nuvio.app.features.livetv.data.ProviderKeyBackup
+import com.nuvio.app.core.sync.ProviderCredentialSync
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge as flowMerge
 import com.nuvio.app.features.livetv.data.exportForBackup
 import com.nuvio.app.features.livetv.data.withDeviceSettingsBackup
 import com.nuvio.app.features.livetv.data.importBackupFile
@@ -116,19 +120,26 @@ internal object LiveTvDriveSync {
         scope.launch {
             if (_state.value.connected && _state.value.autoSync) runCatching { pull(force = false) }
         }
+        val changes = flowMerge(
+            prefs.changes.drop(1).map { },
+            ProviderCredentialSync.deviceKeyChanges().drop(1).map { },
+        )
         scope.launch {
-            prefs.changes.drop(1).collect {
+            changes.collect {
                 val now = LiveTvClock.nowMs()
                 if (!applying && now - appliedAtMs > 20_000) store.putLong(KEY_LOCAL_CHANGED_AT, now)
             }
         }
         scope.launch {
-            prefs.changes.drop(1).debounce(8_000).collect {
+            changes.debounce(8_000).collect {
                 val s = _state.value
                 if (s.connected && s.autoSync && !applying) runCatching { push(force = false) }
             }
         }
     }
+
+    private fun exportForDrive(): JsonObject =
+        JsonObject(prefs.exportForSync() + ProviderKeyBackup.entries(ProviderCredentialSync.deviceKeys()))
 
     /** When this device's setup last changed here (0: not since this version). */
     fun localChangedAt(): Long = store.getLong(KEY_LOCAL_CHANGED_AT)
@@ -263,7 +274,7 @@ internal object LiveTvDriveSync {
         emptyRefused = false
         _state.value = _state.value.copy(busy = true, message = if (force) "Backing up…" else null)
         val result = runCatching {
-            var data = prefs.exportForSync()
+            var data = exportForDrive()
             var savedDeviceSettings = readBase()
             val removedHere = prefs.removedSourceIds()
             val hash0 = store.sha256(data.toString())
@@ -352,7 +363,7 @@ internal object LiveTvDriveSync {
             // A saved copy with no playlists or guides: never let it empty this device.
             if (!prefs.syncHasSources(remoteData) && !explicitBackup) return@runCatching null
             val data = if (force) remoteData
-            else merge(base, local = prefs.exportForSync(), remote = remoteData, localWinsWithoutBase = false, removedHere = prefs.removedSourceIds())
+            else merge(base, local = exportForDrive(), remote = remoteData, localWinsWithoutBase = false, removedHere = prefs.removedSourceIds())
             applyLocally(data, explicitBackup)
             store.putLong(KEY_APPLIED_AT, savedAt)
             store.putLong(KEY_LAST_SYNC, LiveTvClock.nowMs())
@@ -435,7 +446,7 @@ internal object LiveTvDriveSync {
             // A device that lacks TV source settings (it can't open its copy, or never had them)
             // must not erase the copy the other side holds on the first combine.
             second.forEach { (key, value) ->
-                if ((UsenetBackupCompatibility.isKey(key) || MobileSetupSettings.isPortableKey(key)) && key !in out)
+                if ((UsenetBackupCompatibility.isKey(key) || MobileSetupSettings.isPortableKey(key) || ProviderKeyBackup.isKey(key)) && key !in out)
                     out[key] = value
             }
             for (k in SOURCE_LISTS) {
@@ -459,7 +470,7 @@ internal object LiveTvDriveSync {
         val out = remote.toMutableMap()
         val keys = (local.keys + base.keys).toSet()
         keys.forEach { k ->
-            if (UsenetBackupCompatibility.isKey(k) || MobileSetupSettings.isPortableKey(k)) {
+            if (UsenetBackupCompatibility.isKey(k) || MobileSetupSettings.isPortableKey(k) || ProviderKeyBackup.isKey(k)) {
                 // As on the TV: absence alone is never a deletion (the phone only carries these, and
                 // may have lost the key to its copy). An explicit empty configuration still resets them.
                 if (!local.containsKey(k)) return@forEach

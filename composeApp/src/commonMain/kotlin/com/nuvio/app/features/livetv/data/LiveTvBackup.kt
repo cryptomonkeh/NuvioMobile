@@ -210,7 +210,7 @@ internal fun LiveTvPreferencesStore.importFromSync(
 
     val sharingBackup=if(restoreDeviceSettings && com.nuvio.app.features.sharing.SharingPlatform.available) com.nuvio.app.features.sharing.SharingBackup.decode(data) else null
     sharingBackup?.second?.forEach { (key,value) -> com.nuvio.app.features.sharing.SharingTransfer.incoming(key,value,true) }
-    val portable = DeviceLocalSettingsBackup.forSync(data)
+    val portable = ProviderKeyBackup.without(DeviceLocalSettingsBackup.forSync(data))
     // Validate before native VPN restore or any preference changes.
     UsenetBackupCompatibility.validate(data)
     portable.forEach { (key, entry) ->
@@ -258,6 +258,7 @@ internal fun LiveTvPreferencesStore.importFromSync(
         }
     }
     restorePlatformSettings(nativeChoices)
+    com.nuvio.app.core.sync.ProviderCredentialSync.restoreDeviceKeys(data)
     com.nuvio.app.features.sharing.SharingPlatform.restore(data)
     sharingBackup?.let { (rules,values) ->
         com.nuvio.app.features.sharing.SharingPlatform.restore(values,true)
