@@ -19,7 +19,13 @@ import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
 
 /** Windows entry point: opens the phone app's own App(), so the layout is the phone layout. */
-fun main() = application {
+fun main() {
+    // Before the first screen: Live TV sources and settings are loaded from disk here.
+    DesktopPersistence.install()
+    runApp()
+}
+
+private fun runApp() = application {
     val windowState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
     // The icon picked in Settings > Appearance: shown in the title bar and on the taskbar.
     val icon = AppIconOption.entries.firstOrNull { it.key == AppIconPlatform.selectedKey } ?: AppIconOption.ORIGINAL
