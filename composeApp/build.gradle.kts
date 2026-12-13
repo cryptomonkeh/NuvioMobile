@@ -771,6 +771,8 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 compose.desktop {
     application {
         mainClass = "com.nuvio.app.MainKt"
+        // Without a limit Java may take a quarter of the machine before it tidies up.
+        jvmArgs += "-Xmx2g"
         nativeDistributions {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
             packageName = "NuvioPlusIPTV"

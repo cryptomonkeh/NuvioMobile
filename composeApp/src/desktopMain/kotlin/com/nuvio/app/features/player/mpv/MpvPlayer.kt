@@ -3,8 +3,6 @@ package com.nuvio.app.features.player.mpv
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.sun.jna.Memory
 import com.sun.jna.NativeLong
 import com.sun.jna.Pointer
@@ -25,8 +23,11 @@ internal class MpvPlayer(
     private val onLoaded: () -> Unit,
     private val onFailed: (String) -> Unit,
 ) {
-    var frame: ImageBitmap? by mutableStateOf(null)
+    var frame: Image? by mutableStateOf(null)
         private set
+
+    /** Held while drawing [frame] and while swapping it, so a frame is never freed mid-draw. */
+    val frameLock = Any()
 
     @Volatile private var closing = false
     @Volatile private var targetWidth = 0
@@ -85,6 +86,7 @@ internal class MpvPlayer(
         closing = true
         thread(name = "mpv-close", isDaemon = true) {
             renderThread.join()
+            swapFrame(null)
             eventThread.join()
             mpv.mpv_render_context_free(render)
             mpv.mpv_terminate_destroy(handle)
@@ -99,13 +101,26 @@ internal class MpvPlayer(
         val format = Memory(8).apply { setString(0, "bgr0") }
         while (!closing) {
             val hasFrame = mpv.mpv_render_context_update(render) and LibMpv.RENDER_UPDATE_FRAME != 0L
-            val width = targetWidth
-            val height = targetHeight
+            var width = targetWidth
+            var height = targetHeight
             if ((!hasFrame && !redraw) || width <= 0 || height <= 0) {
                 Thread.sleep(4)
                 continue
             }
             redraw = false
+            // Every pixel here is drawn by the CPU, so never draw bigger than the video itself:
+            // the screen stretches the smaller picture on the graphics chip.
+            val videoWidth = get("dwidth")?.toIntOrNull() ?: 0
+            val videoHeight = get("dheight")?.toIntOrNull() ?: 0
+            if (videoWidth > 0 && videoHeight > 0) {
+                val scale = minOf(
+                    1.0,
+                    maxOf(videoWidth.toDouble() / width, videoHeight.toDouble() / height),
+                    MAX_RENDER_WIDTH.toDouble() / width,
+                )
+                width = (width * scale).toInt().coerceAtLeast(2)
+                height = (height * scale).toInt().coerceAtLeast(2)
+            }
             val rowBytes = width * 4
             val bytes = rowBytes * height
             if (pixels.size != bytes) {
@@ -130,8 +145,15 @@ internal class MpvPlayer(
             // "bgr0" leaves the fourth byte at 0, which Skia would draw as fully transparent.
             for (i in 3 until bytes step 4) pixels[i] = -1
             val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-            frame = Image.makeRaster(info, pixels, rowBytes).toComposeImageBitmap()
+            swapFrame(Image.makeRaster(info, pixels, rowBytes))
         }
+    }
+
+    /** Frees the old frame at once: each is megabytes of memory the garbage collector can't see. */
+    private fun swapFrame(next: Image?) = synchronized(frameLock) {
+        val old = frame
+        frame = next
+        old?.close()
     }
 
     private fun eventLoop() {
@@ -150,9 +172,13 @@ internal class MpvPlayer(
     }
 
     private companion object {
+        const val MAX_RENDER_WIDTH = 1920
+
         val BASE_OPTIONS = mapOf(
             "vo" to "libmpv",
-            "hwdec" to "auto-copy",
+            "hwdec" to "auto-copy-safe",
+            "demuxer-max-bytes" to "64MiB",
+            "demuxer-max-back-bytes" to "16MiB",
             "keep-open" to "yes",
             "osc" to "no",
             "osd-level" to "0",

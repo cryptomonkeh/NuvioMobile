@@ -18,6 +18,11 @@ internal object FullScreenSetting {
         this.save = save
     }
 
+    /** Changes the window without changing what it does next time it opens. */
+    fun setForNow(value: Boolean) {
+        enabled = value
+    }
+
     fun set(value: Boolean) {
         enabled = value
         save(value)

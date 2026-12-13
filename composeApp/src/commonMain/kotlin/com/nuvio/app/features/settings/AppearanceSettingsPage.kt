@@ -118,7 +118,7 @@ internal fun LazyListScope.appearanceSettingsContent(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = "Full screen",
-                        description = "Hide the title bar and taskbar. F11 does the same.",
+                        description = "Open without the title bar and taskbar. F11 switches until you close the app.",
                         checked = FullScreenSetting.enabled,
                         isTablet = isTablet,
                         onCheckedChange = FullScreenSetting::set,

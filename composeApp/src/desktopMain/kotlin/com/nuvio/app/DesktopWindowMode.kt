@@ -10,10 +10,11 @@ import com.nuvio.app.features.settings.FullScreenSetting
 internal object DesktopWindowMode {
     init {
         val store = DesktopStorage.store("nuvio_window")
-        FullScreenSetting.attach(store.getString("full_screen") == "true") { store.putString("full_screen", it.toString()) }
+        // Opens full screen unless the Settings switch was turned off.
+        FullScreenSetting.attach(store.getString("start_full_screen") != "false") { store.putString("start_full_screen", it.toString()) }
     }
 
-    /** The saved choice: the Settings switch and F11. */
+    /** The Settings switch (saved) and F11 (until the app closes). */
     val byUser: Boolean get() = FullScreenSetting.enabled
     var byPlayer by mutableStateOf(false)
 
@@ -22,12 +23,12 @@ internal object DesktopWindowMode {
     /** F11: leaves full screen whatever caused it, otherwise enters it. */
     fun toggle() {
         val enter = !fullscreen
-        FullScreenSetting.set(enter)
+        FullScreenSetting.setForNow(enter)
         byPlayer = false
     }
 
     fun exit() {
-        FullScreenSetting.set(false)
+        FullScreenSetting.setForNow(false)
         byPlayer = false
     }
 }

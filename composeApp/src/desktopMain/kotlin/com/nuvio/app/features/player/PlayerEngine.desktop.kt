@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.nativeCanvas
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +18,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import com.nuvio.app.features.player.mpv.LibMpv
 import com.nuvio.app.features.player.mpv.MpvPlayer
@@ -224,8 +226,20 @@ actual fun PlatformPlayerSurface(
         modifier.fillMaxSize().background(Color.Black)
             .onSizeChanged { player?.setTargetSize(it.width, it.height) },
     ) {
-        player?.frame?.let {
-            Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        player?.let { current ->
+            Canvas(Modifier.fillMaxSize()) {
+                synchronized(current.frameLock) {
+                    val image = current.frame ?: return@synchronized
+                    drawContext.canvas.nativeCanvas.drawImageRect(
+                        image,
+                        Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
+                        Rect.makeWH(size.width, size.height),
+                        SamplingMode.LINEAR,
+                        null,
+                        true,
+                    )
+                }
+            }
         }
     }
 }
