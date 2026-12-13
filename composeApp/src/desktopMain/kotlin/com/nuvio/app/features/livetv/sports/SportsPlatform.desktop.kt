@@ -27,7 +27,32 @@ internal actual object SportsPlatform {
             .build()
     }
 
-    actual suspend fun get(url: String, headers: Map<String, String>): String = withContext(Dispatchers.IO) {
+    private const val MAIN_HOST = "https://site.api.espn.com/"
+    private const val OTHER_HOST = "https://site.web.api.espn.com/"
+    private const val OTHER_HOST_FOR_MS = 30 * 60_000L
+
+    /** When [MAIN_HOST] last refused us; 0 if it hasn't. */
+    @Volatile private var mainHostRefusedAt = 0L
+
+    /**
+     * ESPN's main host refuses many VPN addresses (HTTP 403). The phone app sidesteps that by going
+     * outside the VPN; on a desktop we leave the VPN alone and ask ESPN's other host, which serves
+     * the same feeds. It takes single days and months, not day ranges (HTTP 400).
+     */
+    actual suspend fun get(url: String, headers: Map<String, String>): String {
+        if (!url.startsWith(MAIN_HOST)) return request(url, headers)
+        val other = OTHER_HOST + url.removePrefix(MAIN_HOST)
+        if (System.currentTimeMillis() - mainHostRefusedAt < OTHER_HOST_FOR_MS) return request(other, headers)
+        return try {
+            request(url, headers)
+        } catch (e: IOException) {
+            if (e.message != "HTTP 403") throw e
+            mainHostRefusedAt = System.currentTimeMillis()
+            request(other, headers)
+        }
+    }
+
+    private suspend fun request(url: String, headers: Map<String, String>): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url)
             .header("Accept", "application/json")
             // No made-up browser name: ESPN's network turns away requests that claim to be Chrome
