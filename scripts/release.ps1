@@ -64,6 +64,8 @@ Source: https://github.com/$Repo/tree/$sha (GPL-3.0). The Windows installer incl
 
 **Android TV, Google TV, Fire TV:** in the free Downloader app, enter $base/NuvioPlusIPTV-android-armeabi-v7a.apk (older sticks and most TVs) or the arm64-v8a file above. TV use is not yet tested.
 
+**Same setup on every device:** open Live TV settings, find Backup, then Google Drive, and choose Sign in with Google. Enter the code on your phone. Your playlists, logins and service keys follow you. [Privacy](https://cryptomonkeh.github.io/NuvioMobile/privacy.html).
+
 No playlists or logins are included.
 "@
 $notesFile = "$env:TEMP\release-notes.md"
