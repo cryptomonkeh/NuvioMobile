@@ -60,7 +60,7 @@ Source: https://github.com/$Repo/tree/$sha (GPL-3.0). The Windows installer incl
 
 **Windows:** [download the installer]($base/NuvioPlusIPTV-windows.msi). It is not code-signed, so Windows may warn you: More info, then Run anyway.
 
-**Android phone or tablet:** [download]($base/NuvioPlusIPTV-android-arm64-v8a.apk) and open the file. If you already have the original Nuvio + IPTV, Android will refuse to install over it. Back up your playlists before removing it.
+**Android phone or tablet:** [download]($base/NuvioPlusIPTV-android-arm64-v8a.apk) and open the file. It installs as "Nuvio + IPTV Plus", next to the original app if you have it.
 
 **Android TV, Google TV, Fire TV:** in the free Downloader app, enter $base/NuvioPlusIPTV-android-armeabi-v7a.apk (older sticks and most TVs) or the arm64-v8a file above. TV use is not yet tested.
 
